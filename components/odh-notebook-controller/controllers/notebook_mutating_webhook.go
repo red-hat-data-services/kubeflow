@@ -218,6 +218,12 @@ func InjectKubeRbacProxy(notebook *nbv1.Notebook, kubeRbacProxyConfig KubeRbacPr
 			"--auth-header-fields-enabled=true",
 			"--auth-header-user-field-name=X-Auth-Request-User",
 			"--auth-header-groups-field-name=X-Auth-Request-Groups",
+			// RHOAIENG-103124: the productized kube-rbac-proxy image defaults --upstream-timeout to 30s
+			// and applies it as a request context deadline, which kills proxied WebSockets
+			// (JupyterLab terminals) every 30s; 0 disables it. On running notebooks the
+			// resulting pod-template change is deferred by maybeRestartRunningNotebook
+			// (like image bumps) and applied on the next stop/restart.
+			"--upstream-timeout=0",
 		},
 		Ports: []corev1.ContainerPort{{
 			Name:          KubeRbacProxyServicePortName,
