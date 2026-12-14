@@ -18,6 +18,7 @@ package controllers
 import (
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -1331,8 +1332,7 @@ var _ = Describe("The Openshift Notebook controller", func() {
 					"apiVersion": "components.platform.opendatahub.io/v1alpha1",
 					"kind":       "Dashboard",
 					"metadata": map[string]interface{}{
-						"name":      dashboardInstanceName,
-						"namespace": Namespace,
+						"name": dashboardInstanceName,
 					},
 				},
 			}
@@ -1348,7 +1348,7 @@ var _ = Describe("The Openshift Notebook controller", func() {
 			Expect(cli.Get(ctx, client.ObjectKeyFromObject(dashboard), dashboard)).To(Succeed())
 			// Create a patch with updated status.url and conditions
 			dashboardPatch := dashboard.DeepCopy()
-			err := unstructured.SetNestedField(dashboardPatch.Object, "https://dashboard.example.com", "status", "url")
+			err := unstructured.SetNestedField(dashboardPatch.Object, "dashboard.example.com", "status", "url")
 			Expect(err).ToNot(HaveOccurred())
 			readyCondition := map[string]interface{}{
 				"type":   "Ready",
@@ -1377,7 +1377,7 @@ var _ = Describe("The Openshift Notebook controller", func() {
 			// the workbench so that the expected resource is mounted properly
 			// kubeflow-resource-stopped: '2025-06-25T13:53:46Z'
 			By("Running the workaround for RHOAIENG-24545")
-			notebook.Spec.Template.Spec.ServiceAccountName = "foo"
+			notebook.Spec.Template.Spec.ServiceAccountName = notebookName
 			Expect(cli.Update(ctx, notebook)).Should(Succeed())
 			// end of workaround
 			// ----------------------------------------------------------------
@@ -1416,7 +1416,13 @@ var _ = Describe("The Openshift Notebook controller", func() {
 			}, &fetchedSecret)
 			Expect(err).NotTo(HaveOccurred(), "Expected ds-pipeline-config Secret to exist")
 			Expect(fetchedSecret.Data).To(HaveKey("odh_dsp.json"))
-			Expect(fetchedSecret.Data["odh_dsp.json"]).ToNot(BeEmpty())
+			var runtimeConfig struct {
+				Metadata struct {
+					PublicAPIEndpoint string `json:"public_api_endpoint"`
+				} `json:"metadata"`
+			}
+			Expect(json.Unmarshal(fetchedSecret.Data["odh_dsp.json"], &runtimeConfig)).To(Succeed())
+			Expect(runtimeConfig.Metadata.PublicAPIEndpoint).To(Equal("https://dashboard.example.com/external/elyra/" + Namespace))
 			Expect(fetchedSecret.OwnerReferences).ToNot(BeEmpty(), "ds-pipeline-config Secret should have ownerReference")
 
 			By("Modifying DSPA Bucket field to trigger update")
